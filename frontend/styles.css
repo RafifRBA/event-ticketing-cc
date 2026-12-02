@@ -1,0 +1,204 @@
+@font-face { font-family: Barlow; src: url(fonts/Barlow-Regular.ttf) format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: Barlow; src: url(fonts/Barlow-SemiBold.ttf) format("truetype"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Barlow Condensed"; src: url(fonts/BarlowCondensed-Bold.ttf) format("truetype"); font-weight: 700; font-display: swap; }
+
+:root {
+  --counter: #1c3a8a;
+  --counter-deep: #142b68;
+  --on-counter: #ffffff;
+  --on-counter-soft: #d6def7;
+  --stock: #ffffff;
+  --ink: #141a30;
+  --ink-soft: #4b5372;
+  --line: #6d7595;
+  --regular: #ffd23f;
+  --vip: #ad1259;
+  --danger: #b3261e;
+  --notch: 11px;
+  --ring: var(--regular);
+  color-scheme: light;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--counter);
+  color: var(--on-counter);
+  font: 400 1.0625rem/1.5 Barlow, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+::selection { background: var(--regular); color: var(--ink); }
+
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3, .stub-price { font-family: "Barlow Condensed", Barlow, sans-serif; font-weight: 700; line-height: 1.1; text-wrap: balance; }
+h1 { font-size: clamp(2.5rem, 7vw, 3.75rem); }
+h2 { font-size: 1.75rem; }
+h3 { font-size: 1.75rem; overflow-wrap: anywhere; }
+
+.wrap { width: min(46rem, 100% - 2rem); margin-inline: auto; }
+header { padding-block: 2.5rem 1.5rem; }
+main { padding-bottom: 6rem; }
+.summary { color: var(--on-counter-soft); min-height: 1.5em; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip { position: absolute; left: 1rem; top: -4rem; background: var(--stock); color: var(--ink); padding: .75rem 1rem; z-index: 2; }
+.skip:focus { top: 1rem; }
+
+.list-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-block: 3rem 1rem; }
+.stack { list-style: none; margin: 0; padding: 0; display: grid; gap: .875rem; }
+
+/* ---------- karcis ---------- */
+.ticket {
+  --ring: var(--counter);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 13rem;
+  color: var(--ink);
+  filter: drop-shadow(0 6px 10px rgb(0 0 0 / .28));
+}
+.part { background: var(--stock); padding: 1.25rem 1.5rem; min-width: 0; }
+
+.body {
+  border-radius: 8px 0 0 8px;
+  mask:
+    radial-gradient(var(--notch) at 100% 0, #0000 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(var(--notch) at 100% 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
+}
+.stub {
+  --stub-bg: var(--regular);
+  --stub-ink: var(--ink);
+  --ring: var(--stub-ink);
+  background: var(--stub-bg);
+  color: var(--stub-ink);
+  border-radius: 0 8px 8px 0;
+  border-left: 2px dashed var(--stock);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: .25rem;
+  mask:
+    radial-gradient(var(--notch) at 0 0, #0000 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(var(--notch) at 0 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
+  transition: background-color .22s ease-out, color .22s ease-out;
+}
+[data-type="vip"] .stub { --stub-bg: var(--vip); --stub-ink: #ffffff; }
+
+.stub-class { font-weight: 600; }
+.stub-price { font-size: 2rem; overflow-wrap: anywhere; }
+
+.meta { display: flex; flex-wrap: wrap; column-gap: 1.25rem; color: var(--ink-soft); font-size: .9375rem; margin-top: .25rem; }
+.actions, .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .875rem; }
+.confirm p { font-weight: 600; flex-basis: 100%; }
+
+/* ---------- karcis yang bisa diisi ---------- */
+.ticket-form .body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 11rem); gap: .875rem 1rem; align-content: start; }
+.field { min-width: 0; margin: 0; padding: 0; border: 0; }
+.field-name { grid-column: 1 / -1; }
+.field > label, legend { display: block; font-weight: 600; font-size: .9375rem; margin-bottom: .25rem; padding: 0; }
+
+input[type="text"], input[type="number"] {
+  width: 100%;
+  height: 2.875rem;
+  padding: 0 .75rem;
+  font: inherit;
+  color: var(--ink);
+  background: var(--stock);
+  border: 1.5px solid var(--line);
+  border-radius: 6px;
+  caret-color: var(--counter);
+}
+input[aria-invalid="true"] { border-color: var(--danger); border-width: 2.5px; }
+
+.segmented { display: flex; height: 2.875rem; border: 1.5px solid var(--line); border-radius: 6px; padding: 2px; gap: 2px; }
+.segmented label { flex: 1; position: relative; cursor: pointer; }
+.segmented input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.segmented span { display: grid; place-items: center; height: 100%; border-radius: 4px; font-weight: 600; }
+.segmented label:hover span { background: #e8ebf6; }
+.segmented input:checked + span { background: var(--ink); color: #fff; }
+.segmented input:focus-visible + span { outline: 3px solid var(--ring); outline-offset: 3px; }
+
+.error { color: var(--danger); font-size: .9375rem; font-weight: 600; margin-top: .25rem; }
+.error:empty { display: none; }
+.error-form { grid-column: 1 / -1; }
+
+/* ---------- tombol ---------- */
+.btn {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  font: 600 1rem/1 Barlow, system-ui, sans-serif;
+  border: 1.5px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: .6; cursor: not-allowed; }
+:focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; }
+
+.btn-stub { margin-top: .75rem; padding-inline: .5rem; background: var(--stub-ink); color: var(--stub-bg); }
+.btn-stub:hover:not(:disabled) { filter: brightness(1.18); }
+[data-type="vip"] .btn-stub:hover:not(:disabled) { filter: brightness(.92); }
+.btn-text { background: none; color: inherit; border-color: currentColor; margin-top: .25rem; }
+.btn-text:hover:not(:disabled) { background: rgb(128 128 128 / .18); }
+.btn-quiet { background: none; color: var(--ink); border-color: var(--line); }
+.btn-quiet:hover:not(:disabled) { background: #e8ebf6; }
+.btn-danger { color: var(--danger); }
+.btn-danger:hover:not(:disabled) { background: #fbeae9; border-color: var(--danger); }
+.btn-solid-danger { background: var(--danger); color: #fff; }
+.btn-solid-danger:hover:not(:disabled) { background: #8f1d17; }
+.btn-on-counter { background: none; color: var(--on-counter); border-color: var(--on-counter-soft); }
+.btn-on-counter:hover:not(:disabled) { background: var(--counter-deep); }
+
+/* ---------- keadaan daftar ---------- */
+.state { border: 2px dashed var(--on-counter-soft); border-radius: 8px; padding: 1.5rem; display: grid; gap: 1rem; justify-items: start; }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  background: var(--ink);
+  color: #fff;
+  padding: .75rem 1.25rem;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / .35);
+}
+.toast:empty { padding: 0; box-shadow: none; }
+
+/* Satu-satunya gerak: karcis baru keluar dari bawah formulir, menunjukkan hasil "Tambah". */
+@media (prefers-reduced-motion: no-preference) {
+  .is-new { animation: issue .42s cubic-bezier(.16, 1, .3, 1); }
+  @keyframes issue { from { translate: 0 -1.5rem; clip-path: inset(0 0 100% 0); } to { translate: 0 0; clip-path: inset(-1rem); } }
+}
+@media (prefers-reduced-motion: reduce) { .stub { transition: none; } }
+
+/* ---------- layar sempit: stub pindah ke bawah, perforasi jadi mendatar ---------- */
+@media (max-width: 38rem) {
+  header { padding-block: 1.5rem 1rem; }
+  .ticket { grid-template-columns: minmax(0, 1fr); }
+  .part { padding: 1rem 1.125rem; }
+  .body {
+    border-radius: 8px 8px 0 0;
+    mask:
+      radial-gradient(var(--notch) at 0 100%, #0000 98%, #000) left / 51% 100% no-repeat,
+      radial-gradient(var(--notch) at 100% 100%, #0000 98%, #000) right / 51% 100% no-repeat;
+  }
+  .stub {
+    border-radius: 0 0 8px 8px;
+    border-left: 0;
+    border-top: 2px dashed var(--stock);
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    mask:
+      radial-gradient(var(--notch) at 0 0, #0000 98%, #000) left / 51% 100% no-repeat,
+      radial-gradient(var(--notch) at 100% 0, #0000 98%, #000) right / 51% 100% no-repeat;
+  }
+  .stub .btn { flex-basis: 100%; }
+  .ticket-form .body { grid-template-columns: minmax(0, 1fr); }
+}

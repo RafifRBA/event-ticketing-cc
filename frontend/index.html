@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1c3a8a">
+  <title>Loket Tiket Acara</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#daftar">Lompat ke daftar tiket</a>
+
+  <header class="wrap">
+    <h1>Loket tiket</h1>
+    <p id="summary" class="summary" aria-live="polite">Memuat daftar tiket…</p>
+  </header>
+
+  <main class="wrap">
+    <section aria-labelledby="judul-baru">
+      <h2 id="judul-baru" class="sr-only">Tambah tiket baru</h2>
+      <div id="new-slot"></div>
+    </section>
+
+    <section aria-labelledby="daftar">
+      <div class="list-head">
+        <h2 id="daftar" tabindex="-1">Tiket tercatat</h2>
+        <button type="button" id="reload" class="btn btn-on-counter">Muat ulang</button>
+      </div>
+      <div id="state" class="state" role="status" hidden>
+        <p id="state-text"></p>
+        <button type="button" id="retry" class="btn btn-on-counter" hidden>Coba lagi</button>
+      </div>
+      <ul id="list" class="stack"></ul>
+    </section>
+  </main>
+
+  <p id="toast" class="toast" role="status" aria-live="polite"></p>
+
+  <!-- Satu bentuk dipakai untuk karcis kosong (tambah) dan karcis yang sedang diubah. -->
+  <template id="tpl-form">
+    <form class="ticket ticket-form" data-type="regular" novalidate>
+      <div class="part body">
+        <div class="field field-name">
+          <label data-for="name">Nama pembeli</label>
+          <input data-id="name" name="buyer_name" type="text" autocomplete="off" maxlength="100">
+          <p class="error" data-error="name" role="alert"></p>
+        </div>
+        <fieldset class="field field-type">
+          <legend>Kelas</legend>
+          <div class="segmented">
+            <label><input type="radio" value="regular" checked><span>Regular</span></label>
+            <label><input type="radio" value="vip"><span>VIP</span></label>
+          </div>
+        </fieldset>
+        <div class="field field-price">
+          <label data-for="price">Harga (Rp)</label>
+          <input data-id="price" name="price" type="number" inputmode="numeric" min="0" step="1">
+          <p class="error" data-error="price" role="alert"></p>
+        </div>
+        <p class="error error-form" data-error="form" role="alert"></p>
+      </div>
+      <div class="part stub">
+        <p class="stub-class" data-preview="type">Regular</p>
+        <p class="stub-price" data-preview="price">Rp0</p>
+        <button type="submit" class="btn btn-stub" data-submit></button>
+        <button type="button" class="btn btn-text" data-cancel hidden>Batal</button>
+      </div>
+    </form>
+  </template>
+
+  <template id="tpl-ticket">
+    <article class="ticket">
+      <div class="part body">
+        <h3 data-field="name"></h3>
+        <p class="meta"><span data-field="number"></span><span data-field="date"></span></p>
+        <div class="actions">
+          <button type="button" class="btn btn-quiet" data-edit>Ubah</button>
+          <button type="button" class="btn btn-quiet btn-danger" data-delete>Hapus</button>
+        </div>
+        <div class="confirm" data-confirm hidden>
+          <p data-field="question"></p>
+          <button type="button" class="btn btn-solid-danger" data-yes>Ya, hapus</button>
+          <button type="button" class="btn btn-quiet" data-no>Batal</button>
+        </div>
+        <p class="error" data-error="form" role="alert"></p>
+      </div>
+      <div class="part stub">
+        <p class="stub-class" data-field="type"></p>
+        <p class="stub-price" data-field="price"></p>
+      </div>
+    </article>
+  </template>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

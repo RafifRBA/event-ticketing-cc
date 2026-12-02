@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Tes CRUD endpoint /api/tickets lewat Invoke URL API Gateway.
-# Pakai: ./scripts/test-crud.sh https://xxxx.execute-api.us-east-1.amazonaws.com
-# Simpan bukti: ./scripts/test-crud.sh <URL> | tee evidence/06-curl-crud.txt
+# Tes CRUD endpoint /api/tickets lewat URL publik (Function URL atau Invoke URL API Gateway).
+# Pakai: ./scripts/test-crud.sh https://xxxx.execute-api.ap-southeast-2.amazonaws.com
+# Simpan bukti: ./scripts/test-crud.sh <URL> | tee evidence/<nama-file>.txt
 set -u
 
-BASE="${1:?Usage: $0 <invoke-url>}"
+BASE="${1:?Usage: $0 <base-url>}"
 BASE="${BASE%/}"                                   # buang "/" di akhir URL
 H='Content-Type: application/json'
 FAKE_ID='00000000-0000-0000-0000-000000000000'     # UUID yang pasti tidak ada
