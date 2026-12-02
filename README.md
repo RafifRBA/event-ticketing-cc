@@ -1,17 +1,36 @@
 # event-ticketing-cc
 
-Tugas Cloud Computing(Design & AWS Setup).
+Tugas Cloud Computing (Design & AWS Setup).
 
 Rafif Raihan Bahrul Alam · 24/534432/TK/59237
 
 Repository: https://github.com/RafifRBA/event-ticketing-cc
 
 API CRUD sederhana untuk tiket acara (tipe `regular` atau `vip`), dibangun dengan arsitektur
-**Track C: Serverless** di AWS Academy Cloud Foundations Sandbox, region `us-east-1`.
+**Track C: Serverless** di AWS Academy Cloud Foundations Sandbox, region `us-east-1`, lalu dilanjutkan di akun
+AWS Free Plan, region `ap-southeast-2`.
 
-![Diagram arsitektur](docs/architecture.png)
+## Dua tahap pengerjaan
 
-## Arsitektur
+Proyek ini awalnya dikerjakan di Sandbox, dan di sana muncul kendala. DynamoDB dan API Gateway ditolak untuk role
+lab, sehingga rancangan Track C diganti sementara dengan Lambda Function URL dan Amazon S3. Karena masih ada sisa
+credit di akun AWS Free Plan, tahap kedua dikerjakan di akun itu dan rancangan awalnya bisa dipasang utuh, yaitu
+API Gateway, Lambda, dan DynamoDB. Kedua versi kode disimpan di repo.
+
+| | Tahap 1 | Tahap 2 |
+|---|---|---|
+| Lingkungan | AWS Academy Sandbox, `us-east-1` | AWS Free Plan, `ap-southeast-2` |
+| Endpoint HTTPS | Lambda Function URL | API Gateway (HTTP API) |
+| Compute | Lambda, Node.js 26.x | Lambda, Node.js 24.x |
+| Penyimpanan | Amazon S3 | Amazon DynamoDB |
+| IAM | `LabRole` bawaan lab | role sendiri dengan izin terbatas |
+| Kode | [lambda/index.js](lambda/index.js) | [lambda/index-dynamodb.js](lambda/index-dynamodb.js) |
+
+## Tahap 1. Sandbox
+
+![Diagram arsitektur tahap 1](docs/architecture.png)
+
+### Arsitektur
 
 ```
 Client (curl/Postman) --HTTPS--> Lambda Function URL --> AWS Lambda ticketing-api --> Amazon S3 (private)
@@ -41,6 +60,29 @@ Contoh Track C di briefing tidak bisa dipakai utuh di lingkungan lab:
 Karena DynamoDB tidak bisa dipakai di Sandbox, penyimpanannya diganti dengan **Amazon S3**. Karena API Gateway
 juga ditolak, endpoint HTTPS-nya memakai **Lambda Function URL**, dan keempat route diarahkan di dalam fungsi.
 
+## Tahap 2. AWS Free Plan
+
+![Diagram arsitektur tahap 2](docs/architecture-free-plan.png)
+
+```
+Client (frontend/curl) --HTTPS--> API Gateway HTTP API --> AWS Lambda ticketing-api --> Amazon DynamoDB
+                                                                |                         tabel tickets
+                                                                +-- IAM role
+                                                                +-- CloudWatch Logs
+```
+
+| Komponen | Peran |
+|---|---|
+| API Gateway `ticketing-http-api` | Empat route CRUD, stage `$default`, CORS, throttling 5 request per detik dengan burst 10 |
+| AWS Lambda `ticketing-api` | Node.js 24.x, memory 128 MB, timeout 10 detik, env `TABLE_NAME` |
+| Amazon DynamoDB `tickets` | Satu item per tiket, partition key `id` (String), kapasitas 5 read dan 5 write |
+| IAM role Lambda | Policy sendiri berisi `PutItem`, `Scan`, `UpdateItem`, `DeleteItem` khusus tabel `tickets` dan izin log |
+| CloudWatch Logs | Log eksekusi Lambda |
+
+Akun yang dipakai hanya mengizinkan Lambda, DynamoDB, dan API Gateway di region `ap-southeast-2`, jadi semua
+resource tahap 2 dibuat di sana. Role Lambda juga masih membawa policy bawaan `AWSLambdaBasicExecutionRole`, yang
+isinya izin CloudWatch Logs.
+
 ## Entitas: `Ticket`
 
 | Atribut | Tipe | Aturan |
@@ -53,7 +95,12 @@ juga ditolak, endpoint HTTPS-nya memakai **Lambda Function URL**, dan keempat ro
 
 ## Endpoint
 
-Base URL: Function URL, misalnya `https://<id>.lambda-url.us-east-1.on.aws`.
+Endpoint, body, dan kode status sama di kedua tahap. Yang berbeda hanya base URL.
+
+| Tahap | Base URL |
+|---|---|
+| 1 | `https://<id>.lambda-url.us-east-1.on.aws` |
+| 2 | `https://<api-id>.execute-api.ap-southeast-2.amazonaws.com` |
 
 | Aksi | Method dan path | Body | Respons |
 |---|---|---|---|
@@ -74,17 +121,24 @@ curl $URL/api/tickets
 ## Struktur repo
 
 ```
-lambda/index.js            kode Lambda (handler CRUD)
-scripts/test-crud.sh       tes 8 skenario CRUD lewat Function URL
-docs/architecture.png      diagram arsitektur
-docs/design-brief.pdf      design brief (2 halaman)
-docs/deployment-plan.pdf   langkah deploy yang bisa diulang
-evidence/                  screenshot dan output tes AWS
+lambda/index.js                  kode Lambda tahap 1 (S3)
+lambda/index-dynamodb.js         kode Lambda tahap 2 (DynamoDB)
+frontend/                        halaman panitia (HTML, CSS, JavaScript)
+scripts/test-crud.sh             tes 8 skenario CRUD lewat internet
+docs/architecture.png            diagram arsitektur tahap 1
+docs/architecture-free-plan.png  diagram arsitektur tahap 2
+docs/design-brief.pdf            design brief (2 halaman, tahap 1)
+docs/deployment-plan.pdf         langkah deploy yang bisa diulang (tahap 1)
+docs/penunjang-free-plan.pdf     dokumen penunjang tahap 2
+evidence/                        screenshot dan output tes AWS
 ```
 
 ## Deploy dan tes
 
-Langkah lengkap ada di [docs/deployment-plan.pdf](docs/deployment-plan.pdf). Ringkasnya:
+Langkah lengkap tahap 1 ada di [docs/deployment-plan.pdf](docs/deployment-plan.pdf), sedangkan tahap 2 ada di
+[docs/penunjang-free-plan.pdf](docs/penunjang-free-plan.pdf).
+
+### Tahap 1
 
 1. Buat bucket S3 privat.
 2. Buat Lambda `ticketing-api` (Node.js 26.x, role `LabRole`, Function URL auth `NONE`).
@@ -95,16 +149,64 @@ Langkah lengkap ada di [docs/deployment-plan.pdf](docs/deployment-plan.pdf). Rin
 ./scripts/test-crud.sh https://<id>.lambda-url.us-east-1.on.aws | tee evidence/06-curl-crud.txt
 ```
 
+### Tahap 2
+
+1. Buat tabel DynamoDB `tickets` dengan partition key `id` bertipe String.
+2. Buat Lambda `ticketing-api` (Node.js 24.x) dengan role baru.
+3. Tempel isi `lambda/index-dynamodb.js` sebagai `index.js`, set env `TABLE_NAME`, timeout 10 detik.
+4. Tambahkan policy ke role untuk empat aksi DynamoDB di tabel `tickets`.
+5. Buat HTTP API dengan empat route ke fungsi tersebut, lalu atur CORS dan throttling.
+6. Jalankan tes:
+
+```bash
+./scripts/test-crud.sh https://<api-id>.execute-api.ap-southeast-2.amazonaws.com \
+  | tee evidence/08-curl-crud-apigateway.txt
+```
+
 Skrip butuh `curl` dan `jq`.
+
+## Frontend
+
+Halaman panitia di `frontend/` untuk melihat, menambah, mengubah, dan menghapus tiket. HTML, CSS, dan
+JavaScript biasa tanpa build step. Salin
+`frontend/config.example.js` menjadi `frontend/config.js`, lalu isi alamat API di sana. File `config.js` tidak ikut
+masuk repo supaya URL API yang tanpa autentikasi tidak tersebar.
+
+```bash
+python3 -m http.server 8000 --bind 127.0.0.1 --directory frontend
+```
+
+Lalu buka `http://localhost:8000`. API harus mengizinkan CORS untuk alamat itu. Di tahap 2 pengaturannya ada di
+API Gateway > `ticketing-http-api` > CORS, sedangkan untuk Function URL tahap 1 ada di Lambda > `ticketing-api` >
+Configuration > Function URL > Edit > Configure CORS.
+
+| Pengaturan | Nilai |
+|---|---|
+| Allow origin | `http://localhost:8000` |
+| Allow methods | `GET`, `POST`, `PUT`, `DELETE` |
+| Allow headers | `content-type` |
+
+Demo tambah, muat ulang, ubah, dan hapus tiket lewat halaman panitia (API tahap 2):
+
+![Demo CRUD lewat frontend](evidence/16-demo-crud.gif)
+
+![Halaman panitia](evidence/09-frontend-live.png)
+
+Font Barlow di `frontend/fonts/` berlisensi OFL.
 
 ## Status
 
-- [x] Bucket S3, Lambda, dan Function URL ter-provision di `us-east-1`
+- [x] Bucket S3, Lambda, dan Function URL sudah dibuat di `us-east-1`
 - [x] Function test di console Lambda: POST 201, objek muncul di S3
 - [x] Tes konektivitas lewat internet: **8 PASS, 0 FAIL** (`evidence/06-curl-crud.txt`)
+- [x] Tahap 2: tabel DynamoDB, Lambda, dan HTTP API aktif di `ap-southeast-2`
+- [x] Tahap 2: tes lewat internet **8 PASS, 0 FAIL** (`evidence/08-curl-crud-apigateway.txt`)
+- [x] Frontend membaca dan menulis data lewat API tahap 2
 - [ ] Autentikasi API (tahap berikutnya)
 
 ## Bukti AWS
+
+### Tahap 1
 
 | File | Isi |
 |---|---|
@@ -118,8 +220,29 @@ Skrip butuh `curl` dan `jq`.
 | `evidence/06-curl-crud.txt` | output tes CRUD lewat internet |
 | `evidence/07-cloudwatch-log.png` | log eksekusi di CloudWatch |
 
+### Tahap 2
+
+| File | Isi |
+|---|---|
+| `evidence/08-curl-crud-apigateway.txt` | output tes CRUD lewat API Gateway |
+| `evidence/09-frontend-live.png` | halaman panitia menampilkan data dari API |
+| `evidence/10-dynamodb-table.png` | item di tabel `tickets` |
+| `evidence/11-lambda-test.png` | test event POST di console, status 201 |
+| `evidence/12-iam-policy.png` | policy dengan izin terbatas |
+| `evidence/13-apigateway-routes.png` | empat route HTTP API |
+| `evidence/14-apigateway-cors.png` | pengaturan CORS |
+| `evidence/15-cloudwatch-log.png` | log eksekusi di CloudWatch |
+| `evidence/16-demo-crud.gif` | rekaman CRUD lewat halaman panitia |
+
+Nomor akun, alamat email, dan ID endpoint di bukti kedua tahap sudah disamarkan.
+
 ## Batasan yang diketahui
 
-- Tanpa autentikasi: siapa pun yang tahu URL bisa memanggil API.
+Di kedua tahap belum ada autentikasi, jadi siapa pun yang tahu URL bisa memanggil API. CORS hanya
+membatasi browser dan tidak menghalangi curl. Tidak ada pemeriksaan versi data, sehingga kalau dua `PUT` ke tiket
+yang sama terjadi bersamaan, yang terakhir menang. Di tahap 2, `GET` memakai `Scan` yang membaca seluruh tabel.
+
+Khusus tahap 1:
+
+- Setelah sesi lab diakhiri, Function URL menjawab 403.
 - `GET` membaca semua objek di `tickets/` satu per satu. Cukup untuk data kecil, lambat untuk ribuan tiket.
-- Tidak ada transaksi: kalau dua `PUT` ke tiket yang sama terjadi bersamaan, yang terakhir menang.

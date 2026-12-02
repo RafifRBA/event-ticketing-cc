@@ -3,3 +3,6 @@
 .impeccable/
 docs-src/
 scripts/build-pdf.sh
+PRODUCT.md
+DESIGN.md
+frontend/config.js

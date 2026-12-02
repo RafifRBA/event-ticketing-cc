@@ -1,4 +1,4 @@
-Base URL: https://ffqglb4sorifqud2vbv5mpdrtm0rfoqy.lambda-url.us-east-1.on.aws
+Base URL: https://<id>.lambda-url.us-east-1.on.aws
 Waktu   : 2026-11-26T09:18:56Z
 
 == 1. POST valid (harap 201)
