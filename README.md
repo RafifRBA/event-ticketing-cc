@@ -122,6 +122,8 @@ curl $URL/api/tickets
 
 ```
 lambda/index.js                  kode Lambda tahap 1 (S3)
+lambda/package.json              dependensi AWS SDK v3
+infra/iam-policy-dynamodb.json   policy IAM tahap 2 (placeholder nomor akun)
 lambda/index-dynamodb.js         kode Lambda tahap 2 (DynamoDB)
 frontend/                        halaman panitia (HTML, CSS, JavaScript)
 scripts/test-crud.sh             tes 8 skenario CRUD lewat internet
@@ -165,6 +167,29 @@ Langkah lengkap tahap 1 ada di [docs/deployment-plan.pdf](docs/deployment-plan.p
 
 Skrip butuh `curl` dan `jq`.
 
+### Dependensi
+
+Kode Lambda hanya memakai AWS SDK v3 yang sudah tersedia di runtime, jadi tidak ada paket yang perlu diunggah.
+Daftarnya ada di [lambda/package.json](lambda/package.json). Skrip tes butuh `curl` dan `jq`, sedangkan frontend
+cukup dijalankan dengan Python. Policy IAM tahap 2 ada di
+[infra/iam-policy-dynamodb.json](infra/iam-policy-dynamodb.json).
+
+## Pembersihan resource
+
+Tahap 2, di region `ap-southeast-2`:
+
+1. API Gateway: hapus `ticketing-http-api`.
+2. Lambda: hapus fungsi `ticketing-api`.
+3. IAM: hapus role fungsi dan policy-nya.
+4. CloudWatch: hapus log group `/aws/lambda/ticketing-api`.
+5. DynamoDB: hapus tabel `tickets`.
+
+Tahap 1, di Sandbox:
+
+1. Hapus fungsi `ticketing-api`, yang sekaligus menghapus Function URL.
+2. Kosongkan bucket `event-ticketing-534432`, lalu hapus bucketnya.
+3. Hapus log group `/aws/lambda/ticketing-api`.
+
 ## Frontend
 
 Halaman panitia di `frontend/` untuk melihat, menambah, mengubah, dan menghapus tiket. HTML, CSS, dan
@@ -194,6 +219,18 @@ Demo tambah, muat ulang, ubah, dan hapus tiket lewat halaman panitia (API tahap 
 
 Font Barlow di `frontend/fonts/` berlisensi OFL.
 
+## Tes persistensi dan pemulihan (tahap 2)
+
+**Data tetap ada setelah restart.** Konfigurasi fungsi diubah sehingga Lambda memakai instance baru, terlihat dari
+`INIT_START` di log. Ketiga tiket yang dibaca sesudahnya identik dengan sebelumnya, karena data disimpan di
+DynamoDB dan bukan di fungsi. Hasilnya ada di
+[evidence/17-persistence-restart.txt](evidence/17-persistence-restart.txt).
+
+**Gagal lalu pulih.** Policy tabel dilepas dari role Lambda. `GET` dan `POST` menjawab `500`, dan CloudWatch mencatat
+`AccessDeniedException` untuk `dynamodb:Scan` dan `dynamodb:PutItem`. Setelah policy dipasang kembali, API menjawab
+`200` dan datanya tidak berubah. Hasilnya ada di
+[evidence/19-failure-recovery.txt](evidence/19-failure-recovery.txt).
+
 ## Status
 
 - [x] Bucket S3, Lambda, dan Function URL sudah dibuat di `us-east-1`
@@ -202,6 +239,8 @@ Font Barlow di `frontend/fonts/` berlisensi OFL.
 - [x] Tahap 2: tabel DynamoDB, Lambda, dan HTTP API aktif di `ap-southeast-2`
 - [x] Tahap 2: tes lewat internet **8 PASS, 0 FAIL** (`evidence/08-curl-crud-apigateway.txt`)
 - [x] Frontend membaca dan menulis data lewat API tahap 2
+- [x] Data tetap ada setelah restart
+- [x] Skenario gagal dan pulih
 - [ ] Autentikasi API (tahap berikutnya)
 
 ## Bukti AWS
@@ -233,6 +272,11 @@ Font Barlow di `frontend/fonts/` berlisensi OFL.
 | `evidence/14-apigateway-cors.png` | pengaturan CORS |
 | `evidence/15-cloudwatch-log.png` | log eksekusi di CloudWatch |
 | `evidence/16-demo-crud.gif` | rekaman CRUD lewat halaman panitia |
+| `evidence/17-persistence-restart.txt` | data sebelum dan sesudah restart |
+| `evidence/18-restart-log.png` | log instance Lambda baru |
+| `evidence/19-failure-recovery.txt` | respons saat gagal dan sesudah pulih |
+| `evidence/20-failure-log.png` | `AccessDeniedException` di CloudWatch |
+| `evidence/21-recovery-policy.png` | policy terpasang kembali |
 
 Nomor akun, alamat email, dan ID endpoint di bukti kedua tahap sudah disamarkan.
 

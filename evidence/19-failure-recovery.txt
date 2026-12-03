@@ -1,0 +1,21 @@
+Tes gagal dan pulih: izin DynamoDB dicabut dari role Lambda
+
+== KEGAGALAN: policy ticketing-api-role-ws42v3oePolicy dilepas dari role
+Policy yang tersisa: AWSLambdaBasicExecutionRole
+Waktu: 2026-12-03T02:02:52Z
+GET /api/tickets
+{"error":"internal error"} [500]
+POST /api/tickets
+{"error":"internal error"} [500]
+
+== Log CloudWatch saat gagal (nomor akun diganti placeholder)
+2026-12-03T02:02:53.528Z ERROR AccessDeniedException: User: arn:aws:sts::<account-id>:assumed-role/ticketing-api-role-ws42v3oe/ticketing-api is not authorized to perform: dynamodb:Scan on resource: arn:aws:dynamodb:ap-southeast-2:<account-id>:table/tickets because no identity-based policy allows the dynamodb:Scan action
+2026-12-03T02:02:54.708Z ERROR AccessDeniedException: User: arn:aws:sts::<account-id>:assumed-role/ticketing-api-role-ws42v3oe/ticketing-api is not authorized to perform: dynamodb:PutItem on resource: arn:aws:dynamodb:ap-southeast-2:<account-id>:table/tickets because no identity-based policy allows the dynamodb:PutItem action
+
+== PEMULIHAN: policy dipasang kembali
+Policy terpasang: ticketing-api-role-ws42v3oePolicy	AWSLambdaBasicExecutionRole
+Waktu: 2026-12-03T02:07:41Z
+GET /api/tickets
+[{"buyer_name":"Budi","created_at":"2026-12-02T16:06:10.183Z","id":"a53e896e-b6e2-48ce-b288-d03cf000ed6d","price":250000,"type":"vip"},{"buyer_name":"Bahrul Alam","created_at":"2026-12-02T15:55:26.738Z","id":"82f13dd1-93a1-42ca-8fc6-385befe9a818","price":200000,"type":"vip"},{"buyer_name":"Rafif Raihan","created_at":"2026-12-02T15:54:27.139Z","id":"b03d57fe-e7a4-4337-b146-75f97b227459","price":55000,"type":"regular"}] [200]
+
+Hasil: API kembali 200 dan 3 tiket identik dengan data sebelum gangguan. POST yang gagal tidak menambah data.

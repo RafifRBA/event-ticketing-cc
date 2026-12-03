@@ -1,0 +1,12 @@
+{
+  "name": "event-ticketing-lambda",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Handler Lambda Event Ticketing. AWS SDK v3 sudah tersedia di runtime Lambda, dependensi ini hanya untuk pemakaian di laptop.",
+  "main": "index-dynamodb.js",
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3",
+    "@aws-sdk/client-s3": "^3",
+    "@aws-sdk/lib-dynamodb": "^3"
+  }
+}
