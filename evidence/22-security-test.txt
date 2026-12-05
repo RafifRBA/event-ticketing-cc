@@ -1,0 +1,68 @@
+Base URL: https://<api-id>.execute-api.ap-southeast-2.amazonaws.com
+Waktu   : 2026-12-05T05:52:24Z
+Jumlah tiket sebelum tes: 3
+
+## 1. Validasi input
+== Body bukan JSON (harap 400)
+{"error":"body bukan JSON valid"} [400]
+   -> PASS 
+== Harga negatif (harap 400)
+{"error":"price harus bilangan bulat >= 0"} [400]
+   -> PASS 
+== Harga berupa teks (harap 400)
+{"error":"price harus bilangan bulat >= 0"} [400]
+   -> PASS 
+== Nama hanya spasi (harap 400)
+{"error":"buyer_name wajib diisi"} [400]
+   -> PASS 
+== Path traversal di id (harap 404)
+{"message":"Not Found"} [404]
+   -> PASS 
+== id bukan UUID (ditolak kode Lambda) (harap 404)
+{"error":"tiket tidak ditemukan"} [404]
+   -> PASS 
+== id UUID yang tidak ada (harap 404)
+{"error":"tiket tidak ditemukan"} [404]
+   -> PASS 
+== Method yang tidak didaftarkan (harap 404)
+{"message":"Not Found"} [404]
+   -> PASS 
+
+## 2. CORS
+== Preflight dari http://localhost:8000 (harap diizinkan)
+access-control-allow-origin: http://localhost:8000
+   -> PASS 
+== Preflight dari https://contoh-asing.example (harap tidak diizinkan)
+tanpa header access-control-allow-origin
+   -> PASS 
+
+## 3. Jalur akses
+== HTTP tanpa TLS (harap tidak terhubung)
+[000]
+   -> PASS 
+== Scan DynamoDB langsung tanpa kredensial (harap ditolak)
+{"__type":"com.amazon.coral.service#MissingAuthenticationTokenException","message":"Request is missing Authentication Token"} [400]
+   -> PASS 
+
+## 4. Throttling (rate 5, burst 10)
+== 60 GET bersamaan, jumlah respons per status
+     23 200
+     20 429
+     17 503
+   -> PASS (harap ada 429)
+
+Jumlah tiket sesudah tes: 3
+== Data tidak berubah
+   -> PASS 
+
+## 5. Catatan: autentikasi
+== GET tanpa kredensial apa pun
+[200] API belum memakai autentikasi.
+
+Hasil: 14 PASS, 0 FAIL
+
+Catatan hasil throttling:
+429 "Too Many Requests" berasal dari throttling API Gateway (rate 5, burst 10).
+503 "Service Unavailable" muncul karena akun ini dibatasi 10 eksekusi Lambda bersamaan. Metrik CloudWatch pada
+tes pertama menunjukkan ConcurrentExecutions maksimum 10 dan Throttles 20, tanpa Errors di fungsi.
+Jumlah masing-masing status berubah dari satu percobaan ke percobaan lain.

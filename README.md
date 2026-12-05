@@ -24,6 +24,7 @@ API Gateway, Lambda, dan DynamoDB. Kedua versi kode disimpan di repo.
 | Compute | Lambda, Node.js 26.x | Lambda, Node.js 24.x |
 | Penyimpanan | Amazon S3 | Amazon DynamoDB |
 | IAM | `LabRole` bawaan lab | role sendiri dengan izin terbatas |
+| Autentikasi | belum ada | kunci API di header `x-api-key` |
 | Kode | [lambda/index.js](lambda/index.js) | [lambda/index-dynamodb.js](lambda/index-dynamodb.js) |
 
 ## Tahap 1. Sandbox
@@ -74,7 +75,7 @@ Client (frontend/curl) --HTTPS--> API Gateway HTTP API --> AWS Lambda ticketing-
 | Komponen | Peran |
 |---|---|
 | API Gateway `ticketing-http-api` | Empat route CRUD, stage `$default`, CORS, throttling 5 request per detik dengan burst 10 |
-| AWS Lambda `ticketing-api` | Node.js 24.x, memory 128 MB, timeout 10 detik, env `TABLE_NAME` |
+| AWS Lambda `ticketing-api` | Node.js 24.x, memory 128 MB, timeout 10 detik, env `TABLE_NAME` dan `API_KEY` |
 | Amazon DynamoDB `tickets` | Satu item per tiket, partition key `id` (String), kapasitas 5 read dan 5 write |
 | IAM role Lambda | Policy sendiri berisi `PutItem`, `Scan`, `UpdateItem`, `DeleteItem` khusus tabel `tickets` dan izin log |
 | CloudWatch Logs | Log eksekusi Lambda |
@@ -83,19 +84,30 @@ Akun yang dipakai hanya mengizinkan Lambda, DynamoDB, dan API Gateway di region 
 resource tahap 2 dibuat di sana. Role Lambda juga masih membawa policy bawaan `AWSLambdaBasicExecutionRole`, yang
 isinya izin CloudWatch Logs.
 
+### Autentikasi
+
+Setiap request ke API tahap 2 harus membawa header `x-api-key`. HTTP API tidak punya fitur API key bawaan, jadi
+pemeriksaannya dilakukan di fungsi Lambda. Nilainya dibandingkan dengan env `API_KEY` memakai `timingSafeEqual`.
+Request tanpa kunci atau dengan kunci salah dijawab `401` sebelum menyentuh tabel, dan kalau `API_KEY` belum diset
+fungsi menolak semua request dengan `500`. Kuncinya tidak disimpan di repo.
+
+Ini satu kunci bersama untuk panitia, bukan akun per pengguna. Langkah berikutnya kalau butuh login per orang adalah
+Amazon Cognito.
+
 ## Entitas: `Ticket`
 
 | Atribut | Tipe | Aturan |
 |---|---|---|
 | `id` | string (UUID v4) | dibuat aplikasi (`crypto.randomUUID()`) |
-| `buyer_name` | string | wajib, tidak boleh kosong atau hanya spasi; disimpan setelah di-trim |
-| `type` | string | `regular` atau `vip`; default `regular` saat create |
+| `buyer_name` | string | wajib, tidak boleh kosong atau hanya spasi, disimpan setelah di-trim |
+| `type` | string | `regular` atau `vip`, default `regular` saat create |
 | `price` | integer | bilangan bulat >= 0 |
 | `created_at` | string (ISO 8601) | diisi aplikasi saat create, tidak berubah saat update |
 
 ## Endpoint
 
-Endpoint, body, dan kode status sama di kedua tahap. Yang berbeda hanya base URL.
+Endpoint, body, dan kode status sama di kedua tahap. Bedanya ada di base URL, dan tahap 2 juga mewajibkan header
+`x-api-key` (tanpa itu jawabannya `401`).
 
 | Tahap | Base URL |
 |---|---|
@@ -104,29 +116,31 @@ Endpoint, body, dan kode status sama di kedua tahap. Yang berbeda hanya base URL
 
 | Aksi | Method dan path | Body | Respons |
 |---|---|---|---|
-| Create | `POST /api/tickets` | `buyer_name`, `type` (opsional), `price` | `201` + tiket; `400` kalau tidak valid |
+| Create | `POST /api/tickets` | `buyer_name`, `type` (opsional), `price` | `201` + tiket, atau `400` kalau tidak valid |
 | Read (list) | `GET /api/tickets` | - | `200` + array tiket, terbaru di atas |
-| Update | `PUT /api/tickets/{id}` | `buyer_name`, `type`, `price` | `200` + tiket baru; `400` tidak valid; `404` id tidak ada |
-| Delete | `DELETE /api/tickets/{id}` | - | `204`; `404` id tidak ada |
+| Update | `PUT /api/tickets/{id}` | `buyer_name`, `type`, `price` | `200` + tiket baru, `400` kalau tidak valid, atau `404` kalau id tidak ada |
+| Delete | `DELETE /api/tickets/{id}` | - | `204`, atau `404` kalau id tidak ada |
 
 Contoh:
 
 ```bash
-URL=https://<id>.lambda-url.us-east-1.on.aws
-curl -X POST $URL/api/tickets -H 'Content-Type: application/json' \
+URL=https://<api-id>.execute-api.ap-southeast-2.amazonaws.com
+API_KEY="$(cat .api-key)"
+curl -X POST $URL/api/tickets -H "x-api-key: $API_KEY" -H 'Content-Type: application/json' \
   -d '{"buyer_name":"Budi","type":"vip","price":250000}'
-curl $URL/api/tickets
+curl -H "x-api-key: $API_KEY" $URL/api/tickets
 ```
 
 ## Struktur repo
 
 ```
 lambda/index.js                  kode Lambda tahap 1 (S3)
+lambda/index-dynamodb.js         kode Lambda tahap 2 (DynamoDB)
 lambda/package.json              dependensi AWS SDK v3
 infra/iam-policy-dynamodb.json   policy IAM tahap 2 (placeholder nomor akun)
-lambda/index-dynamodb.js         kode Lambda tahap 2 (DynamoDB)
 frontend/                        halaman panitia (HTML, CSS, JavaScript)
 scripts/test-crud.sh             tes 8 skenario CRUD lewat internet
+scripts/test-security.sh         uji keamanan API
 docs/architecture.png            diagram arsitektur tahap 1
 docs/architecture-free-plan.png  diagram arsitektur tahap 2
 docs/design-brief.pdf            design brief (2 halaman, tahap 1)
@@ -156,16 +170,16 @@ Langkah lengkap tahap 1 ada di [docs/deployment-plan.pdf](docs/deployment-plan.p
 1. Buat tabel DynamoDB `tickets` dengan partition key `id` bertipe String.
 2. Buat Lambda `ticketing-api` (Node.js 24.x) dengan role baru.
 3. Tempel isi `lambda/index-dynamodb.js` sebagai `index.js`, set env `TABLE_NAME`, timeout 10 detik.
-4. Tambahkan policy ke role untuk empat aksi DynamoDB di tabel `tickets`.
-5. Buat HTTP API dengan empat route ke fungsi tersebut, lalu atur CORS dan throttling.
-6. Jalankan tes:
+4. Buat kunci API dengan `openssl rand -hex 24 > .api-key` (file ini diabaikan Git), lalu salin isinya ke env
+   `API_KEY` di Lambda.
+5. Tambahkan policy ke role untuk empat aksi DynamoDB di tabel `tickets`.
+6. Buat HTTP API dengan empat route ke fungsi tersebut, lalu atur CORS dan throttling.
+7. Jalankan tes:
 
 ```bash
-./scripts/test-crud.sh https://<api-id>.execute-api.ap-southeast-2.amazonaws.com \
-  | tee evidence/08-curl-crud-apigateway.txt
+API_KEY="$(cat .api-key)" ./scripts/test-crud.sh https://<api-id>.execute-api.ap-southeast-2.amazonaws.com \
+  | tee evidence/23-curl-crud-auth.txt
 ```
-
-Skrip butuh `curl` dan `jq`.
 
 ### Dependensi
 
@@ -192,10 +206,11 @@ Tahap 1, di Sandbox:
 
 ## Frontend
 
-Halaman panitia di `frontend/` untuk melihat, menambah, mengubah, dan menghapus tiket. HTML, CSS, dan
-JavaScript biasa tanpa build step. Salin
+Halaman panitia di `frontend/` dipakai untuk melihat, menambah, mengubah, dan menghapus tiket. Halaman ini dibuat
+dengan HTML, CSS, dan JavaScript biasa tanpa build step. Salin
 `frontend/config.example.js` menjadi `frontend/config.js`, lalu isi alamat API di sana. File `config.js` tidak ikut
-masuk repo supaya URL API yang tanpa autentikasi tidak tersebar.
+masuk repo supaya URL API tidak tersebar. Saat API menjawab `401`, halaman meminta kunci panitia. Kunci disimpan di
+`sessionStorage`, jadi hilang saat tab ditutup atau tombol "Kunci loket" ditekan.
 
 ```bash
 python3 -m http.server 8000 --bind 127.0.0.1 --directory frontend
@@ -209,9 +224,10 @@ Configuration > Function URL > Edit > Configure CORS.
 |---|---|
 | Allow origin | `http://localhost:8000` |
 | Allow methods | `GET`, `POST`, `PUT`, `DELETE` |
-| Allow headers | `content-type` |
+| Allow headers | `content-type`, dan `x-api-key` untuk tahap 2 |
 
-Demo tambah, muat ulang, ubah, dan hapus tiket lewat halaman panitia (API tahap 2):
+Demo tambah, muat ulang, ubah, dan hapus tiket lewat halaman panitia (API tahap 2), diakhiri dengan mengunci loket
+sehingga halaman meminta kunci panitia lagi:
 
 ![Demo CRUD lewat frontend](evidence/16-demo-crud.gif)
 
@@ -231,6 +247,24 @@ DynamoDB dan bukan di fungsi. Hasilnya ada di
 `200` dan datanya tidak berubah. Hasilnya ada di
 [evidence/19-failure-recovery.txt](evidence/19-failure-recovery.txt).
 
+## Uji keamanan (tahap 2)
+
+Skrip [scripts/test-security.sh](scripts/test-security.sh) menguji validasi input, CORS, akses tanpa TLS, akses
+langsung ke DynamoDB tanpa kredensial, throttling, dan autentikasi, tanpa mengubah data.
+
+| Waktu uji | Hasil | Bukti |
+|---|---|---|
+| Sebelum autentikasi | 14 PASS, 0 FAIL, dan terlihat bahwa API bisa dipanggil siapa saja | [22-security-test.txt](evidence/22-security-test.txt) |
+| Sesudah autentikasi | 18 PASS, 0 FAIL, termasuk `401` tanpa kunci dan dengan kunci salah | [24-security-test-auth.txt](evidence/24-security-test-auth.txt) |
+
+Tes CRUD juga diulang dengan kunci dan hasilnya 8 PASS, 0 FAIL
+([23-curl-crud-auth.txt](evidence/23-curl-crud-auth.txt)). Saat 60 request dikirim bersamaan, sebagian ditolak dengan
+`429` oleh throttling API Gateway dan sebagian dengan `503` karena akun dibatasi 10 eksekusi Lambda bersamaan.
+
+```bash
+API_KEY="$(cat .api-key)" ./scripts/test-security.sh https://<api-id>.execute-api.ap-southeast-2.amazonaws.com
+```
+
 ## Status
 
 - [x] Bucket S3, Lambda, dan Function URL sudah dibuat di `us-east-1`
@@ -241,7 +275,8 @@ DynamoDB dan bukan di fungsi. Hasilnya ada di
 - [x] Frontend membaca dan menulis data lewat API tahap 2
 - [x] Data tetap ada setelah restart
 - [x] Skenario gagal dan pulih
-- [ ] Autentikasi API (tahap berikutnya)
+- [x] Autentikasi API tahap 2 dengan header `x-api-key`
+- [x] Uji keamanan: **18 PASS, 0 FAIL** (`evidence/24-security-test-auth.txt`)
 
 ## Bukti AWS
 
@@ -277,14 +312,19 @@ DynamoDB dan bukan di fungsi. Hasilnya ada di
 | `evidence/19-failure-recovery.txt` | respons saat gagal dan sesudah pulih |
 | `evidence/20-failure-log.png` | `AccessDeniedException` di CloudWatch |
 | `evidence/21-recovery-policy.png` | policy terpasang kembali |
+| `evidence/22-security-test.txt` | uji keamanan sebelum autentikasi |
+| `evidence/23-curl-crud-auth.txt` | tes CRUD dengan kunci API |
+| `evidence/24-security-test-auth.txt` | uji keamanan sesudah autentikasi |
 
 Nomor akun, alamat email, dan ID endpoint di bukti kedua tahap sudah disamarkan.
 
 ## Batasan yang diketahui
 
-Di kedua tahap belum ada autentikasi, jadi siapa pun yang tahu URL bisa memanggil API. CORS hanya
-membatasi browser dan tidak menghalangi curl. Tidak ada pemeriksaan versi data, sehingga kalau dua `PUT` ke tiket
-yang sama terjadi bersamaan, yang terakhir menang. Di tahap 2, `GET` memakai `Scan` yang membaca seluruh tabel.
+- Tahap 1 belum punya autentikasi, jadi siapa pun yang tahu Function URL bisa memanggil API.
+- Tahap 2 memakai satu kunci bersama, sehingga pemanggil tidak bisa dibedakan dan kunci harus diganti untuk semua orang kalau bocor.
+- CORS hanya membatasi browser dan tidak menghalangi permintaan langsung seperti `curl`.
+- Tidak ada pemeriksaan versi data, sehingga kalau dua `PUT` ke tiket yang sama terjadi bersamaan, perubahan terakhir yang menang.
+- Di tahap 2, `GET` memakai `Scan` yang membaca seluruh tabel.
 
 Khusus tahap 1:
 
