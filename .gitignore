@@ -6,3 +6,5 @@ scripts/build-pdf.sh
 PRODUCT.md
 DESIGN.md
 frontend/config.js
+.api-key
+.vscode/

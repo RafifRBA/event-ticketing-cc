@@ -11,14 +11,17 @@
   let tickets = [];
   let loaded = false;
   let formCount = 0;
+  let apiKey = sessionStorage.getItem('apiKey') || '';
 
-  /* ---------- API ---------- */
   async function api(method, path, body) {
     let res;
+    const headers = {};
+    if (body) headers['Content-Type'] = 'application/json';
+    if (apiKey) headers['x-api-key'] = apiKey;
     try {
       res = await fetch(API + path, {
         method,
-        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        headers,
         body: body ? JSON.stringify(body) : undefined,
         signal: AbortSignal.timeout(15000),
       });
@@ -26,6 +29,10 @@
       throw new Error(e.name === 'TimeoutError'
         ? 'API tidak menjawab dalam 15 detik. Coba lagi.'
         : 'API tidak bisa dihubungi. Periksa koneksi, alamat di config.js, dan pengaturan CORS.');
+    }
+    if (res.status === 401) {
+      showGate(apiKey ? 'Kunci ditolak. Periksa lagi, lalu coba sekali lagi.' : '');
+      throw Object.assign(new Error('Kunci panitia diperlukan.'), { status: 401 });
     }
     if (res.status === 204) return null;
     const data = await res.json().catch(() => null);
@@ -36,7 +43,36 @@
     throw Object.assign(new Error(message), { status: res.status });
   }
 
-  /* ---------- tampilan bersama ---------- */
+  function showGate(message) {
+    apiKey = '';
+    sessionStorage.removeItem('apiKey');
+    loaded = false;
+    $('desk').hidden = true;
+    $('lock').hidden = true;
+    $('gate').hidden = false;
+    $('summary').textContent = 'Loket terkunci. Masukkan kunci panitia untuk melihat tiket.';
+    $('key-error').textContent = message;
+    $('key').setAttribute('aria-invalid', message ? 'true' : 'false');
+    $('key').value = '';
+    $('key').focus();
+  }
+
+  function unlock(event) {
+    event.preventDefault();
+    const value = $('key').value.trim();
+    // Header HTTP hanya menerima karakter ASCII.
+    if (!/^[\x21-\x7e]+$/.test(value)) {
+      $('key-error').textContent = value ? 'Kunci hanya berisi huruf, angka, dan simbol tanpa spasi.' : 'Isi kunci panitia.';
+      $('key').setAttribute('aria-invalid', 'true');
+      return $('key').focus();
+    }
+    apiKey = value;
+    sessionStorage.setItem('apiKey', value);
+    $('gate').hidden = true;
+    $('desk').hidden = false;
+    load();
+  }
+
   let toastTimer;
   function toast(message) {
     $('toast').textContent = message;
@@ -63,7 +99,6 @@
     showState(tickets.length ? '' : 'Daftar masih kosong. Isi karcis di atas, lalu tekan Tambah tiket.');
   }
 
-  /* ---------- karcis yang bisa diisi (tambah dan ubah) ---------- */
   function buildForm({ ticket, submitLabel, busyLabel, onSubmit, onCancel }) {
     const form = $('tpl-form').content.firstElementChild.cloneNode(true);
     const uid = `f${++formCount}`;
@@ -74,7 +109,7 @@
     const submit = part('[data-submit]');
     const cancel = part('[data-cancel]');
 
-    // id harus unik karena bisa ada beberapa formulir sekaligus.
+    // Buat id unik karena bisa ada lebih dari satu form di halaman.
     [['name', name], ['price', price]].forEach(([key, input]) => {
       input.id = `${uid}-${key}`;
       part(`[data-for="${key}"]`).htmlFor = input.id;
@@ -147,7 +182,6 @@
     return { form, fill, name };
   }
 
-  /* ---------- karcis di daftar ---------- */
   function buildItem(ticket) {
     const li = document.createElement('li');
     showTicket(li, ticket);
@@ -231,7 +265,6 @@
     $('daftar').focus();
   }
 
-  /* ---------- muat daftar ---------- */
   async function load() {
     $('reload').disabled = true;
     $('list').replaceChildren();
@@ -246,7 +279,9 @@
       $('list').replaceChildren(...tickets.map(buildItem));
       renderSummary();
       showEmptyIfNeeded();
+      $('lock').hidden = !apiKey;
     } catch (error) {
+      if (error.status === 401) return;
       tickets = [];
       $('summary').textContent = 'Daftar tiket belum bisa dimuat.';
       showState(error.message, true);
@@ -255,7 +290,6 @@
     }
   }
 
-  /* ---------- mulai ---------- */
   const blank = buildForm({
     submitLabel: 'Tambah tiket',
     busyLabel: 'Menambahkan…',
@@ -276,5 +310,7 @@
   $('new-slot').append(blank.form);
   $('reload').addEventListener('click', load);
   $('retry').addEventListener('click', load);
+  $('gate').addEventListener('submit', unlock);
+  $('lock').addEventListener('click', () => { $('list').replaceChildren(); showGate(''); });
   load();
 })();

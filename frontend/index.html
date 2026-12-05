@@ -14,9 +14,18 @@
   <header class="wrap">
     <h1>Loket tiket</h1>
     <p id="summary" class="summary" aria-live="polite">Memuat daftar tiket…</p>
+    <button type="button" id="lock" class="btn btn-on-counter lock" hidden>Kunci loket</button>
   </header>
 
   <main class="wrap">
+    <form id="gate" class="gate" hidden novalidate>
+      <label for="key">Kunci panitia</label>
+      <input id="key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-error">
+      <p id="key-error" class="error" role="alert"></p>
+      <button type="submit" class="btn btn-solid">Buka loket</button>
+    </form>
+
+    <div id="desk">
     <section aria-labelledby="judul-baru">
       <h2 id="judul-baru" class="sr-only">Tambah tiket baru</h2>
       <div id="new-slot"></div>
@@ -33,11 +42,12 @@
       </div>
       <ul id="list" class="stack"></ul>
     </section>
+    </div>
   </main>
 
   <p id="toast" class="toast" role="status" aria-live="polite"></p>
 
-  <!-- Satu bentuk dipakai untuk karcis kosong (tambah) dan karcis yang sedang diubah. -->
+  <!-- Template form ini dipakai untuk tambah dan ubah tiket. -->
   <template id="tpl-form">
     <form class="ticket ticket-form" data-type="regular" novalidate>
       <div class="part body">

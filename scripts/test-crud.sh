@@ -1,24 +1,23 @@
 #!/usr/bin/env bash
-# Tes CRUD endpoint /api/tickets lewat URL publik (Function URL atau Invoke URL API Gateway).
-# Pakai: ./scripts/test-crud.sh https://xxxx.execute-api.ap-southeast-2.amazonaws.com
-# Simpan bukti: ./scripts/test-crud.sh <URL> | tee evidence/<nama-file>.txt
+# Tes CRUD /api/tickets. Contoh: ./scripts/test-crud.sh <URL>
+# Jika pakai API key: API_KEY="$(cat .api-key)" ./scripts/test-crud.sh <URL>
 set -u
 
 BASE="${1:?Usage: $0 <base-url>}"
-BASE="${BASE%/}"                                   # buang "/" di akhir URL
+BASE="${BASE%/}"
 H='Content-Type: application/json'
-FAKE_ID='00000000-0000-0000-0000-000000000000'     # UUID yang pasti tidak ada
+AUTH=()
+[ -n "${API_KEY:-}" ] && AUTH=(-H "x-api-key: $API_KEY")
+FAKE_ID='00000000-0000-0000-0000-000000000000'
 PASS=0; FAIL=0
 
-# step <judul> <status_harapan> <argumen curl...>
-# Menjalankan curl, mencetak body + status, dan membandingkan dengan harapan.
 step() {
   local title="$1" expected="$2"; shift 2
   echo "== $title (harap $expected)"
   local out code body
-  out=$(curl -s -w $'\n%{http_code}' "$@")
-  code="${out##*$'\n'}"                            # baris terakhir = status code
-  body="${out%$'\n'*}"                             # sisanya = body
+  out=$(curl -s -w $'\n%{http_code}' "${AUTH[@]}" "$@")
+  code="${out##*$'\n'}"
+  body="${out%$'\n'*}"
   echo "$body [$code]"
   if [ "$code" = "$expected" ]; then echo "   -> PASS"; PASS=$((PASS+1))
   else echo "   -> FAIL"; FAIL=$((FAIL+1)); fi
