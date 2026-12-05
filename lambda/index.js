@@ -1,16 +1,13 @@
-// Lambda handler untuk Event Ticketing (Track C: Serverless).
-// Alur: Lambda Function URL -> Lambda (Node.js 26.x) -> Amazon S3.
-// Penyimpanan: satu objek JSON per tiket, key = tickets/<id>.json.
-// AWS SDK v3 sudah tersedia di runtime Node.js 26.x, tidak perlu npm install.
+// Handler API tiket di Lambda dengan penyimpanan S3 (AWS SDK v3 bawaan runtime).
 const {
   S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand,
   DeleteObjectCommand, ListObjectsV2Command,
 } = require('@aws-sdk/client-s3');
 const { randomUUID } = require('crypto');
 
-// Kredensial diambil otomatis dari execution role (LabRole), tidak ada access key di kode.
+// Kredensial AWS otomatis dari IAM role Lambda.
 const s3 = new S3Client({});
-const BUCKET = process.env.BUCKET_NAME;           // diisi di Configuration > Environment variables
+const BUCKET = process.env.BUCKET_NAME;
 const PREFIX = 'tickets/';
 const TYPES = ['regular', 'vip'];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -30,7 +27,7 @@ function validateTicket({ buyer_name, type, price }) {
   return null;
 }
 
-// Function URL tidak punya routing per route, jadi method + path dicocokkan sendiri.
+// Function URL tidak punya routing bawaan, jadi method dan path dicocokkan manual.
 function route(event) {
   const method = event.requestContext && event.requestContext.http
     ? event.requestContext.http.method : event.httpMethod;
@@ -45,7 +42,7 @@ function parseBody(event) {
   if (!event.body) return {};
   const raw = event.isBase64Encoded
     ? Buffer.from(event.body, 'base64').toString('utf8') : event.body;
-  return JSON.parse(raw); // error ditangkap pemanggil -> 400
+  return JSON.parse(raw);
 }
 
 const isNotFound = (e) =>
@@ -64,7 +61,7 @@ async function getTicket(id) {
   return JSON.parse(await r.Body.transformToString());
 }
 
-// List semua key di bawah tickets/ (1 halaman = maks. 1000 key, jadi diulang sampai habis).
+// S3 hanya mengembalikan maks 1000 objek per halaman, jadi diulang sampai habis.
 async function listTickets() {
   const keys = [];
   let token;
@@ -79,7 +76,7 @@ async function listTickets() {
     const r = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key }));
     return JSON.parse(await r.Body.transformToString());
   }));
-  return items.sort((a, b) => b.created_at.localeCompare(a.created_at)); // terbaru di atas
+  return items.sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
 exports.handler = async (event) => {
@@ -90,7 +87,7 @@ exports.handler = async (event) => {
     try { body = parseBody(event); }
     catch { return json(400, { error: 'body bukan JSON valid' }); }
 
-    // id harus UUID; selain itu pasti tidak ada (juga mencegah key aneh seperti "../x").
+    // Pastikan id berupa UUID untuk mencegah path aneh di S3.
     if (id !== undefined && !UUID_RE.test(id)) return json(404, { error: 'tiket tidak ditemukan' });
 
     switch (key) {
@@ -116,14 +113,14 @@ exports.handler = async (event) => {
         const { buyer_name, type, price } = body;
         const error = validateTicket({ buyer_name, type, price });
         if (error) return json(400, { error });
-        const old = await getTicket(id);            // NoSuchKey -> 404 (lihat catch)
+        const old = await getTicket(id);
         const item = { ...old, buyer_name: buyer_name.trim(), type, price };
         await putTicket(item);
         return json(200, item);
       }
 
       case 'DELETE /api/tickets/{id}': {
-        // DeleteObject di S3 tidak error kalau key tidak ada, jadi cek dulu dengan HeadObject.
+        // S3 DeleteObject tidak error kalau objek tidak ada, jadi cek dulu dengan HeadObject.
         await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key: keyOf(id) }));
         await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: keyOf(id) }));
         return json(204);
